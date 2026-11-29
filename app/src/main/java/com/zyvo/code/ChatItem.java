@@ -40,6 +40,9 @@ public final class ChatItem {
     /** What a write/edit tool wrote (the file content) — shown in the expand box. */
     public String content = "";
     public String status = "";
+    /** When this tool entered the running state - stale spinners (missed
+     *  completion event) are auto-completed after TOOL_STALE_MS. */
+    public long runningSince = 0;
     public String diff = "";
     /** Live line count while a write/edit streams (shown as +N before the diff lands). */
     public int liveLines = 0;

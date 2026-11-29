@@ -331,7 +331,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final Runnable busyWatchdog = () -> setBusy(false);
 
     // A turn that produces no event at all is almost always a provider quota
     // wall (the engine retries the lane silently). Say so instead of spinning.
@@ -1390,6 +1389,11 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
 
             item.toolName = toolName;
             item.status = str(state, "status");
+            if ("running".equals(item.status) || "pending".equals(item.status)) {
+                if (item.runningSince == 0) item.runningSince = System.currentTimeMillis();
+            } else {
+                item.runningSince = 0;
+            }
             // The first event often arrives before the input JSON is parsed, so the
             // path is only known a beat later - hide bookkeeping rows then.
             if (isBookkeeping(toolName, cmd)) item.hidden = true;
@@ -1442,9 +1446,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
             if (!out.isEmpty() || "completed".equals(item.status)) item.output = out;
 
             lastWasTool = true;
-            // a long silent command must not trip the 180s watchdog
-            ui.removeCallbacks(busyWatchdog);
-            ui.postDelayed(busyWatchdog, 180_000L);
             rebind(item);
         } else if ("reasoning".equals(ptype)) {
             String text = str(part, "text");
@@ -1822,7 +1823,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
         boolean wasBusy = busy;
         busy = value;
         if (value && !wasBusy) retryAttempt = 0;
-        ui.removeCallbacks(busyWatchdog);
         ui.removeCallbacks(stallTick);
         updateTaskDock();
         // the sidebar marks the session whose agent turn is running
@@ -1855,7 +1855,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
             if (value) {
                 lastSignalMs = System.currentTimeMillis();
                 stallWarned = false;
-                ui.postDelayed(busyWatchdog, 180_000L);
                 ui.postDelayed(stallTick, 5000L);
             }
             if (workingBarText != null) workingBarText.setText(workingLabel());
@@ -1921,11 +1920,26 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
         }
     }
 
+    /** Tools may legitimately run silent for minutes (pkg install, build),
+     *  but a spinner with NO update for TOOL_STALE_MS means the completion
+     *  event was missed (SSE drop) or the engine wedged - auto-complete it
+     *  and stop trusting it, so turn-end paths can never stay blocked. */
+    private static final long TOOL_STALE_MS = 600_000L;
+
     /** A tool is mid-run, so silence is expected — do not treat it as a stall. */
     private boolean hasRunningTool() {
+        long now = System.currentTimeMillis();
         for (int i = 0; i < items.size(); i++) {
             ChatItem it = items.get(i);
-            if (it.kind == ChatItem.TOOL && "running".equals(it.status)) return true;
+            if (it.kind == ChatItem.TOOL && "running".equals(it.status)) {
+                if (it.runningSince > 0 && now - it.runningSince > TOOL_STALE_MS) {
+                    it.status = "completed";
+                    it.runningSince = 0;
+                    adapter.notifyItemChanged(i);
+                    continue;
+                }
+                return true;
+            }
         }
         return false;
     }
