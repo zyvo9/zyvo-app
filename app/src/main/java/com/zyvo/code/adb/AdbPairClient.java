@@ -366,14 +366,6 @@ public class AdbPairClient {
         b.write((int) ((v >> 24) & 0xff));
     }
 
-    private static void writeSshString(ByteArrayOutputStream b, byte[] data) {
-        b.write((data.length >>> 24) & 0xff);
-        b.write((data.length >>> 16) & 0xff);
-        b.write((data.length >>> 8) & 0xff);
-        b.write(data.length & 0xff);
-        b.write(data, 0, data.length);
-    }
-
     private static byte[] stripLeadingZero(byte[] in) {
         int off = 0;
         while (off < in.length - 1 && in[off] == 0) off++;

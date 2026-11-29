@@ -332,7 +332,7 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
 
         boolean hasText = !TextUtils.isEmpty(item.text) && !revealing;
         // a reply split into several pieces keeps ONE footer (the last piece)
-        boolean showFooter = hasText && !item.noFooter;
+        boolean showFooter = hasText;
         h.actions.setVisibility(showFooter ? View.VISIBLE : View.GONE);
         if (showFooter) {
             // the action row slides up once, the moment the answer stops growing
@@ -354,7 +354,7 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
                 h.actions.setTranslationY(0f);
             }
         }
-        h.time.setText(revealing || item.noFooter ? "" : footer(item));
+        h.time.setText(revealing ? "" : footer(item));
 
         if (showFooter) {
             h.btnCopy.setOnClickListener(v -> {
@@ -1110,17 +1110,6 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
         int n = 1;
         for (int i = 0; i < s.length(); i++) if (s.charAt(i) == '\n') n++;
         return n;
-    }
-
-    private static String preview(String s, int maxLines) {
-        String[] lines = s.split("\n", -1);
-        if (lines.length <= maxLines) return s;
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < maxLines; i++) {
-            if (i > 0) sb.append('\n');
-            sb.append(lines[i]);
-        }
-        return sb.toString();
     }
 
     /** Last {@code n} lines — what a running command is printing right now. */

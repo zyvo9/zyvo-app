@@ -289,13 +289,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
     private final java.util.HashMap<String, String> partTypes = new java.util.HashMap<>();
     // deltas that arrived before the part announced its type
     private final java.util.HashMap<String, StringBuilder> pendingDeltas = new java.util.HashMap<>();
-    // Run group: every tool row (and the thinking that led to it) of the current
-    // working batch folds under ONE collapsible header with live counts.
-    private ChatItem batchCard;
-    private int batchExplore;
-    private int batchRun;
-    private int batchChanged;
-    private int groupSeq;
     /** session.idle can fire between agent steps — settle only after silence. */
     private long idleAtMs;
     /** The gap between agent steps (the next LLM call starting) regularly runs
@@ -622,6 +615,7 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
     @Override
     public void onDestroyView() {
         if (dockPulse != null) { dockPulse.cancel(); dockPulse = null; }
+        cancelBreathing();
         engine.removeListener(this);
         closeStream();
         ui.removeCallbacksAndMessages(null);
@@ -1309,7 +1303,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
             String text = str(part, "text");
             if (TextUtils.isEmpty(text)) return;
             clearRetryNotice();
-            closeBatch();
             String mid = str(part, "messageID");
             if (messageRoles.get(mid) == null && sentTexts.contains(normalize(text))) {
                 messageRoles.put(mid, "user");
@@ -1466,7 +1459,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
                 item.expanded = false;
                 item.streaming = true;
                 item.startMs = System.currentTimeMillis();
-                if (batchCard != null) item.group = batchCard.group;
                 addItem(item);
                 updateWorkingConflict();
             }
@@ -1523,7 +1515,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
                 item.expanded = false;
                 item.streaming = true;
                 item.startMs = System.currentTimeMillis();
-                if (batchCard != null) item.group = batchCard.group;
                 addItem(item);
                 updateWorkingConflict();
             } else if ("text".equals(ptype)) {
@@ -1605,81 +1596,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
                 || p.contains("/vault/");
     }
 
-    /** Read-only reconnaissance rows fold into the Explore card (SS-29). */
-    private static boolean isExploreTool(String toolName, String cmd) {
-        String n = toolName == null ? "" : toolName.toLowerCase(Locale.ROOT);
-        if (n.contains("read") || n.contains("grep") || n.contains("glob") || n.contains("find")
-                || n.contains("list") || n.contains("webfetch") || n.contains("web")) return true;
-        if (n.contains("bash") || n.contains("shell") || n.contains("exec") || n.contains("terminal")) {
-            String c = cmd == null ? "" : cmd.trim().toLowerCase(Locale.ROOT);
-            int guard = 0;
-            while (c.startsWith("export ") && guard++ < 4) {
-                int sep = c.indexOf(';');
-                if (sep < 0) break;
-                c = c.substring(sep + 1).trim();
-            }
-            return c.startsWith("ls") || c.startsWith("cat ") || c.startsWith("head")
-                    || c.startsWith("tail") || c.startsWith("find") || c.startsWith("grep")
-                    || c.startsWith("rg ") || c.startsWith("wc ") || c.startsWith("du ")
-                    || c.startsWith("df") || c.startsWith("which") || c.startsWith("echo ")
-                    || c.startsWith("pwd") || c.startsWith("command -v") || c.startsWith("for ");
-        }
-        return false;
-    }
-
-    /** The batch is over: collapse its header so the transcript stays scannable. */
-    private void closeBatch() {
-        if (batchCard == null) return;
-        ChatItem card = batchCard;
-        batchCard = null;
-        batchExplore = 0;
-        batchRun = 0;
-        batchChanged = 0;
-        card.expanded = false;
-        int idx = items.indexOf(card);
-        if (idx < 0) return;
-        adapter.notifyItemChanged(idx);
-        for (int p = idx + 1; p < items.size(); p++) {
-            ChatItem c = items.get(p);
-            if (c.group != card.group) break;
-            adapter.notifyItemChanged(p);
-        }
-    }
-
-    /** Counts one tool into the live group header (called once per tool row). */
-    private void countTool(ChatItem item) {
-        String n = item.toolName == null ? "" : item.toolName.toLowerCase(Locale.ROOT);
-        if (n.contains("write") || n.contains("edit") || n.contains("patch")) {
-            batchChanged++;
-        } else if (isExploreTool(item.toolName, item.command)) {
-            batchExplore++;
-        } else {
-            batchRun++;
-        }
-    }
-
-    private void updateBatchHeader() {
-        if (batchCard == null) return;
-        StringBuilder sb = new StringBuilder();
-        if (batchExplore > 0) {
-            sb.append("Explored ").append(batchExplore)
-                    .append(batchExplore == 1 ? " item" : " items");
-        }
-        if (batchRun > 0) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append("Ran ").append(batchRun)
-                    .append(batchRun == 1 ? " command" : " commands");
-        }
-        if (batchChanged > 0) {
-            if (sb.length() > 0) sb.append(" · ");
-            sb.append("Changed ").append(batchChanged)
-                    .append(batchChanged == 1 ? " file" : " files");
-        }
-        batchCard.text = sb.toString();
-        int idx = items.indexOf(batchCard);
-        if (idx >= 0) adapter.notifyItemChanged(idx);
-    }
-
     private static long num(JsonObject o, String key) {
         try {
             return o.has(key) && o.get(key).isJsonPrimitive() ? o.get(key).getAsLong() : 0;
@@ -1704,7 +1620,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
         addWorkingRow();
         rememberSent(text);
         banner.setVisibility(View.GONE);
-        closeBatch();
         lastWasTool = false;
         workingStartMs = System.currentTimeMillis();
         turnAssistantKey = null;
@@ -1752,7 +1667,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
     /** The single place where a turn really ends. */
     private void finishTurn() {
         finishThoughts();
-        closeBatch();
         // snap any still-revealing reply in one bind so the turn never ends
         // with plain text lagging behind the finished markdown render
         flushReveal();
@@ -2671,11 +2585,22 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
         boolean was = emptyView.getVisibility() == View.VISIBLE;
         emptyView.setVisibility(show ? View.VISIBLE : View.GONE);
         if (show && !was) animateEmpty();
+        if (!show && was) cancelBreathing();
+    }
+
+    /** Breathing empty-state animators - cancelled when the empty view hides,
+     *  otherwise two infinite animations keep the CPU awake forever. */
+    private android.animation.ObjectAnimator breatheX, breatheY;
+
+    private void cancelBreathing() {
+        if (breatheX != null) { breatheX.cancel(); breatheX = null; }
+        if (breatheY != null) { breatheY.cancel(); breatheY = null; }
     }
 
     /** Grok-style entrance: headline, hint and the three chips rise in order. */
     private void animateEmpty() {
         if (emptyView == null || !animationsOn()) return;
+        cancelBreathing();
         View[] parts = {emptyView.findViewById(R.id.empty_title),
                 emptyView.findViewById(R.id.empty_hint),
                 emptyView.findViewById(R.id.chip1),
@@ -2702,6 +2627,8 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
         scaleY.setDuration(6000);
         scaleX.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
         scaleY.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+        breatheX = scaleX;
+        breatheY = scaleY;
         scaleX.start();
         scaleY.start();
     }
@@ -2785,7 +2712,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
         scrollIfPinned();
     }
 
-    /** Drops the "Working." row once a real part (thinking, tool, text) arrives. */
     /** Long task finished while the screen is off / app in background: say so. */
     private void notifyTaskDoneIfQuiet() {
         try {

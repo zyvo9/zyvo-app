@@ -129,15 +129,6 @@ public class AdbShellController {
         }
     }
 
-    /** Manual connect-port entry: the user reads the port off the wireless
-     *  debugging screen when mDNS discovery is blocked by the ROM. */
-    public static boolean connectManual(Context ctx, int port) {
-        cachePort(ctx, port);
-        return ensureConnected();
-    }
-
-    /** 获取（或建立）连接。 */
-    /** 设备侧是否拒绝过内置 key（授权失效/被撤销）。 */
     public static boolean isAuthRejected() { return authRejected; }
 
     private static AdbClient getClient() throws Exception {
@@ -309,35 +300,7 @@ public class AdbShellController {
         return socketMdns(ctx);
     }
 
-    /** 自动发现本机无线调试配对端口（用户打开「使用配对码配对设备」页面后由 mDNS 通告）。 */
-    public static int findPairPort(Context ctx) {
-        try {
-            final AtomicInteger port = new AtomicInteger(-1);
-            final CountDownLatch latch = new CountDownLatch(1);
-            final NsdManager nsd = (NsdManager) ctx.getSystemService(Context.NSD_SERVICE);
-            final NsdManager.DiscoveryListener l = new NsdManager.DiscoveryListener() {
-                @Override public void onServiceFound(NsdServiceInfo info) {
-                    int p = info.getPort();
-                    if (p > 0) { port.set(p); latch.countDown(); }
-                    try { nsd.stopServiceDiscovery(this); } catch (Throwable ignored) {}
-                }
-                @Override public void onDiscoveryStarted(String t) {}
-                @Override public void onServiceLost(NsdServiceInfo info) {}
-                @Override public void onStartDiscoveryFailed(String t, int e) { latch.countDown(); }
-                @Override public void onStopDiscoveryFailed(String t, int e) {}
-                @Override public void onDiscoveryStopped(String t) {}
-            };
-            // NSD requires the FULL type (._tcp) or discovery never starts
-            nsd.discoverServices("_adb-tls-pairing._tcp", NsdManager.PROTOCOL_DNS_SD, l);
-            latch.await(1500, TimeUnit.MILLISECONDS);
-            try { nsd.stopServiceDiscovery(l); } catch (Throwable ignored) {}
-            if (port.get() > 0) return port.get();
-        } catch (Throwable t) {
-            Log.d(TAG, "pair nsd failed: " + t.getMessage());
-        }
-        return socketMdnsPair(ctx);
-    }
-    private static volatile long lastScanMs;
+private static volatile long lastScanMs;
 
     /** 轻量检测无线调试是否已开启（缓存端口 + mDNS + 本机端口扫描兜底）。ColorOS 等 ROM 的 mDNS 常超时，必须扫描兜底。 */
     public static boolean wirelessDebugReady(Context ctx) {
@@ -433,79 +396,6 @@ public class AdbShellController {
         }
     }
 
-    private static int socketMdnsPair(Context ctx) {
-        WifiManager wifi = (WifiManager) ctx.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-        WifiManager.MulticastLock lock = null;
-        try {
-            if (wifi != null) {
-                lock = wifi.createMulticastLock("adb-pair-mdns");
-                lock.setReferenceCounted(false);
-                lock.acquire();
-            }
-        } catch (Throwable ignored) {}
-        try (DatagramSocket sock = new DatagramSocket()) {
-            sock.setSoTimeout(1000);
-            byte[] q = buildPairMdnsQuery();
-            sock.send(new DatagramPacket(q, q.length, InetAddress.getByName("224.0.0.251"), 5353));
-            long deadline = System.currentTimeMillis() + 1500;
-            while (System.currentTimeMillis() < deadline) {
-                byte[] buf = new byte[4096];
-                DatagramPacket pkt = new DatagramPacket(buf, buf.length);
-                sock.receive(pkt);
-                for (String inst : parsePtr(buf, pkt.getLength())) {
-                    int p = querySrvPair(sock, inst);
-                    if (p > 0) return p;
-                }
-            }
-        } catch (Throwable t) {
-            Log.d(TAG, "pair socket mdns failed: " + t.getMessage());
-        } finally {
-            try { if (lock != null) lock.release(); } catch (Throwable ignored) {}
-        }
-        return -1;
-    }
-
-    private static byte[] buildPairMdnsQuery() {
-        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
-        writeU16(b, 0); writeU16(b, 0);
-        writeU16(b, 1); writeU16(b, 0); writeU16(b, 0); writeU16(b, 0);
-        writeName(b, "_adb-tls-pairing._tcp.local");
-        writeU16(b, 12); writeU16(b, 1);
-        return b.toByteArray();
-    }
-
-    private static int querySrvPair(DatagramSocket sock, String instance) throws Exception {
-        java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
-        writeU16(b, 0); writeU16(b, 0);
-        writeU16(b, 1); writeU16(b, 0); writeU16(b, 0); writeU16(b, 0);
-        writeName(b, instance + "._adb-tls-pairing._tcp.local");
-        writeU16(b, 33); writeU16(b, 1);
-        sock.send(new DatagramPacket(b.toByteArray(), b.size(), InetAddress.getByName("224.0.0.251"), 5353));
-        long deadline = System.currentTimeMillis() + 2500;
-        while (System.currentTimeMillis() < deadline) {
-            byte[] buf = new byte[4096];
-            DatagramPacket pkt = new DatagramPacket(buf, buf.length);
-            sock.receive(pkt);
-            int off = 12;
-            int qe = skipName(buf, off, pkt.getLength());
-            if (qe < 0) continue;
-            off = qe + 4;
-            while (off + 10 <= pkt.getLength()) {
-                int ne = skipName(buf, off, pkt.getLength());
-                if (ne < 0) break;
-                int type = u16(buf, ne), clazz = u16(buf, ne + 2);
-                int rdlen = u16(buf, ne + 6);
-                int rd = ne + 8;
-                if (type == 33 && clazz == 1 && rd + rdlen <= pkt.getLength()) {
-                    int port = u16(buf, rd + 2);
-                    if (port > 0) return port;
-                }
-                off = rd + rdlen;
-            }
-        }
-        return -1;
-    }
-    /** 原始 socket mDNS 查询 _adb-tls-connect PTR + SRV。 */
     private static int socketMdns(Context ctx) {
         WifiManager wifi = (WifiManager) ctx.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
         WifiManager.MulticastLock lock = null;

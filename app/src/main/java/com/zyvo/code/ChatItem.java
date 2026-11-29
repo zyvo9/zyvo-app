@@ -13,7 +13,6 @@ public final class ChatItem {
     public static final int TODO = 7;
     /** Amber card for engine problems the user must see (quota, auth, stall). */
     public static final int NOTICE = 8;
-    public static final int CODE = 9;
 
     /** One row of the engine's todo list. */
     public static final class Todo {
@@ -47,17 +46,12 @@ public final class ChatItem {
     /** Real line count of the streaming write/edit - the +N pill climbs toward it. */
     public int targetLines = 0;
     public String title = "";
-    /** Fenced-code language tag for CODE rows. */
-    public String lang = "";
     /** Bookkeeping writes (AGENTS.md / SKILL.md / vault) stay invisible. */
     public boolean hidden = false;
     /** Entrance animation already played for this row. */
     public boolean animated = false;
     /** The reply action row (copy/regenerate/share) has already slid in. */
     public boolean actionsAnimated = false;
-    /** Reply split into text + code cards: only the LAST text piece keeps the
-     *  copy/regen footer, otherwise every piece showed its own action row. */
-    public boolean noFooter = false;
     public boolean expanded = false;
     public boolean collapsed = false;
     public boolean full = false;
@@ -88,10 +82,6 @@ public final class ChatItem {
     /** Parsed markdown for a finished thinking row body. */
     public android.text.Spanned mdBodyCache;
     public String mdBodySrc;
-    /** Highlighted + line-capped code card body. */
-    public CharSequence codeCache;
-    public String codeSrc;
-
     // thinking rows
     public long startMs = 0;
     public long durationMs = 0;

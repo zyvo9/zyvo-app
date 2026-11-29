@@ -73,13 +73,6 @@ public final class Models {
         return slash >= 0 && slash + 1 < modelId.length() ? modelId.substring(slash + 1) : modelId;
     }
 
-    public static String contextOf(String modelId) {
-        for (String[] m : FREE) {
-            if (m[0].equals(modelId)) return m[2];
-        }
-        return LANE_CONTEXT;
-    }
-
     private Models() {
     }
 }

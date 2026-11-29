@@ -58,35 +58,6 @@ public final class Prefs {
         return baked == null ? "" : baked.trim();
     }
 
-    /** Key the user pasted in Settings ("" = use the baked lane key). */
-    public String userOpencodeKey() {
-        return sp.getString("opencode_key", "");
-    }
-
-    public boolean hasCustomKey() {
-        return !userOpencodeKey().trim().isEmpty();
-    }
-
-    public void setOpencodeKey(String key) {
-        sp.edit().putString("opencode_key", key == null ? "" : key.trim()).apply();
-    }
-
-    public void setModel(String providerId, String modelId) {
-        sp.edit().putString("provider_id", providerId).putString("model_id", modelId).apply();
-    }
-
-    /** Key the user pasted, or the one baked in at build time. */
-    public String gatewayKey() {
-        String v = sp.getString("gateway_key", null);
-        if (v != null && !v.trim().isEmpty()) return v.trim();
-        String baked = BuildConfig.ZYVO_GATEWAY_KEY;
-        return baked == null ? "" : baked.trim();
-    }
-
-    public void setGatewayKey(String key) {
-        sp.edit().putString("gateway_key", key == null ? "" : key.trim()).apply();
-    }
-
     public String systemPrompt() {
         String v = sp.getString("system_prompt", null);
         return v == null ? "" : v;
