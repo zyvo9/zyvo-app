@@ -1322,6 +1322,16 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
                 item = ChatItem.assistant(pid);
                 addItem(item);
             }
+            // deltas that raced ahead of this part's start event live in
+            // pendingDeltas - fold them in FIRST or the first words of the
+            // reply are lost (the start snapshot arrives empty and must not
+            // truncate them either)
+            StringBuilder early = pendingDeltas.remove(pid);
+            if (early != null && early.length() > 0) {
+                item.fullText = (item.fullText == null ? "" : item.fullText) + early;
+                if (item.shown == 0) item.text = "";
+                revealPending.add(item);
+            }
             // the end-of-part snapshot is authoritative, but never truncate what
             // the token deltas already streamed in
             if (text.length() >= item.fullText.length()) item.fullText = text;
@@ -1485,6 +1495,12 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
                 item.startMs = System.currentTimeMillis();
                 addItem(item);
                 updateWorkingConflict();
+            }
+            // deltas that raced ahead of the start event fold in here too
+            StringBuilder earlyT = pendingDeltas.remove(pid);
+            if (earlyT != null && earlyT.length() > 0) {
+                item.text = (item.text == null ? "" : item.text) + earlyT;
+                if (item.text.length() > 6000) item.text = item.text.substring(item.text.length() - 6000);
             }
             // the snapshot is authoritative once it is at least as long as the
             // text the deltas already accumulated

@@ -35,7 +35,11 @@ public final class AdbBridgeServer {
                 Log.i(TAG, "bridge listening on 127.0.0.1:" + PORT);
                 while (!server.isClosed()) {
                     final Socket sock = server.accept();
-                    handle(ctx, sock, token);
+                    // one thread per connection: a 15s a11y gesture must not
+                    // stall the AI's adb commands behind it
+                    Thread h = new Thread(() -> handle(ctx, sock, token), "bridge-h");
+                    h.setDaemon(true);
+                    h.start();
                 }
             } catch (Throwable t2) {
                 Log.w(TAG, "bridge stopped: " + t2.getMessage());

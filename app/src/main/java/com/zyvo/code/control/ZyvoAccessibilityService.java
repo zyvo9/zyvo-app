@@ -58,16 +58,22 @@ public class ZyvoAccessibilityService extends AccessibilityService {
 
     /** Entry point from AdbBridgeServer ("a11y ..." lines). Always returns a
      *  plain-text answer the model can read. */
+    private static final Object A11Y_LOCK = new Object();
+
     public static String runCommand(String args) {
         ZyvoAccessibilityService s = instance;
         if (s == null) {
             return "ACCESSIBILITY OFF - enable 'Zyvo Phone Control' for Zyvo Code in"
                     + " Settings > Accessibility, then retry";
         }
-        try {
-            return s.dispatch(args == null ? "" : args.trim());
-        } catch (Throwable t) {
-            return "a11y error: " + (t.getMessage() != null ? t.getMessage() : t.toString());
+        // bridge connections now run on their own threads - serialize a11y
+        // commands so snapshot's element list and tapindex stay consistent
+        synchronized (A11Y_LOCK) {
+            try {
+                return s.dispatch(args == null ? "" : args.trim());
+            } catch (Throwable t) {
+                return "a11y error: " + (t.getMessage() != null ? t.getMessage() : t.toString());
+            }
         }
     }
 
