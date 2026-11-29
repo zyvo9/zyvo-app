@@ -1316,7 +1316,7 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
             }
             ChatItem item = byKey.get(pid);
             if (item == null) {
-                resumeTurnIfSettled(false);
+                resumeTurnIfSettled();
                 finishThoughts();
                 item = ChatItem.assistant(pid);
                 addItem(item);
@@ -1393,7 +1393,7 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
 
             ChatItem item = existing;
             if (item == null) {
-                resumeTurnIfSettled(true);
+                resumeTurnIfSettled();
                 clearRetryNotice();
                 finishThoughts();
                 item = ChatItem.tool(pid);
@@ -1416,9 +1416,8 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
             // work. A later part (summary text, next file) re-arms it.
             if ("completed".equals(item.status) && !item.hidden
                     && isDeliverable(item.toolName) && busy && !stopping) {
-                flipWorkRow("done");
-                workDone = true;
-                setBusy(false);
+                removeWorking();
+                        setBusy(false);
             }
             // The first event often arrives before the input JSON is parsed, so the
             // path is only known a beat later - hide bookkeeping rows then.
@@ -1472,16 +1471,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
             if (!out.isEmpty() || "completed".equals(item.status)) item.output = out;
 
             lastWasTool = true;
-            // fold this tool into the live Working row's summary counters
-            for (int wi = 0; wi < items.size(); wi++) {
-                ChatItem w = items.get(wi);
-                if (w.kind == ChatItem.WORKING && "running".equals(w.workState)) {
-                    w.toolCount++;
-                    if (!"running".equals(item.status) && !"pending".equals(item.status)
-                            && isDeliverable(item.toolName)) w.fileCount++;
-                    break;
-                }
-            }
             if (!"running".equals(item.status) && !"pending".equals(item.status)
                     && busy && !stopping) {
                 idleAtMs = lastSignalMs = System.currentTimeMillis();
@@ -1496,7 +1485,7 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
                 // reasoning-start arrives with empty text — create the row NOW so
                 // the token deltas that follow have a home (this is what makes
                 // "Thinking" stream smoothly instead of popping in at the end).
-                resumeTurnIfSettled(false);
+                resumeTurnIfSettled();
                 clearRetryNotice();
                 item = ChatItem.thought(pid);
                 item.expanded = false;
@@ -1559,7 +1548,7 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
         ChatItem item = byKey.get(pid);
         if (item == null) {
             if ("reasoning".equals(ptype)) {
-                resumeTurnIfSettled(false);
+                resumeTurnIfSettled();
                 item = ChatItem.thought(pid);
                 item.expanded = false;
                 item.streaming = true;
@@ -1567,7 +1556,7 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
                 addItem(item);
                 updateWorkingConflict();
             } else if ("text".equals(ptype)) {
-                resumeTurnIfSettled(false);
+                resumeTurnIfSettled();
                 finishThoughts();
                 item = ChatItem.assistant(pid);
                 addItem(item);
@@ -1703,7 +1692,7 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
             } catch (Exception e) {
                 final String msg = e.getMessage() == null ? e.toString() : e.getMessage();
                 ui.post(() -> {
-                    flipWorkRow("stopped");
+                    removeWorking();
                     addItem(ChatItem.error(msg));
                     setBusy(false);
                 });
@@ -1719,9 +1708,8 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
         // snap any still-revealing reply in one bind so the turn never ends
         // with plain text lagging behind the finished markdown render
         flushReveal();
+        removeWorking();
         markTurnDuration();
-        flipWorkRow(stopping ? "stopped" : "done");
-        workDone = true;
         stopping = false;
         lastWasTool = false;
         notifyTaskDoneIfQuiet();
@@ -1735,44 +1723,17 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
      * and the settle ended the turn early, removing the Working row. Re-arm
      * the status so Working stays visible for the rest of the turn.
      */
+    /** A new engine part arrived while the turn looked finished: re-arm the
+     *  status so Working stays visible for the rest of the turn. */
     private void resumeTurnIfSettled() {
-        resumeTurnIfSettled(false);
-    }
-
-    /** {@code fromTool} = a NEW tool arrived: real work continues, the status
-     *  row re-arms even after the deliverable. Talk after the deliverable
-     *  stays timer-less - the task duration is already frozen. */
-    private void resumeTurnIfSettled(boolean fromTool) {
         if (stopping) return;
         if (sessionId == null || sessionId.isEmpty()) return;
         for (int i = 0; i < items.size(); i++) {
-            ChatItem w = items.get(i);
-            if (w.kind == ChatItem.WORKING && "running".equals(w.workState)) return;
+            if (items.get(i).kind == ChatItem.WORKING) return; // status still up
         }
-        if (workDone && !fromTool) return;
-        if (fromTool) workDone = false;
         setBusy(true);
         workingStartMs = System.currentTimeMillis();
         addWorkingRow();
-    }
-
-    /** Stop pressed: keep the strip alive with "Stopping…" until the engine goes idle. */
-    private void stopTurn() {
-        stopping = true;
-        setWorkingRowText(getString(R.string.stopping));
-        flushReveal();
-        final String sid = sessionId;
-        if (sid != null) io.execute(() -> api.abort(sid));
-        // safety net: if the engine never sends session.idle after the abort
-        ui.postDelayed(() -> {
-            if (stopping && busy) {
-                markTurnDuration();
-                stopping = false;
-                flipWorkRow("stopped");
-                workDone = true;
-                setBusy(false);
-            }
-        }, 8000);
     }
 
     /** Writes the turn duration into the footer of the newest reply. */
@@ -1987,9 +1948,8 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
      */
     private void failTurn(String reason) {
         finishThoughts();
+        removeWorking();
         markTurnDuration();
-        flipWorkRow("stopped");
-        workDone = true;
         setBusy(false);
         addNotice(getString(R.string.notice_stall_title),
                 reason + "\n\n" + getString(R.string.notice_stall_body));
@@ -2017,9 +1977,8 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
         lastReportedError = text;
         lastReportedAt = now;
         finishThoughts();
+        removeWorking();
         markTurnDuration();
-        flipWorkRow("stopped");
-        workDone = true;
         setBusy(false);
         String low = raw == null ? "" : raw.toLowerCase(Locale.ROOT);
         String n = name == null ? "" : name;
@@ -2592,37 +2551,10 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
         if (pinnedToBottom) scrollToBottomAnimated();
     }
 
-    /** ZCode workStatus: the live Working row turns into the collapsible
-     *  "Worked for Xs >" / "Stopped" row IN PLACE (no remove/insert churn).
-     *  The frozen durationMs is the task duration ("kaj ta kotokhon lagche"). */
-    private void flipWorkRow(String state) {
-        for (int i = 0; i < items.size(); i++) {
-            ChatItem it = items.get(i);
-            if (it.kind == ChatItem.WORKING && "running".equals(it.workState)) {
-                long dur = workingStartMs > 0
-                        ? System.currentTimeMillis() - workingStartMs : 0;
-                it.durationMs += dur;
-                workingStartMs = 0;
-                it.workState = state;
-                it.expanded = false;
-                if (it.toolCount > 0) {
-                    it.workDetail = it.toolCount + (it.toolCount == 1 ? " tool call" : " tool calls")
-                            + " · " + it.fileCount
-                            + (it.fileCount == 1 ? " file changed" : " files changed");
-                } else {
-                    it.workDetail = "";
-                }
-                adapter.notifyItemChanged(i);
-                break;
-            }
-        }
-    }
-
     /** Sets the in-list Working row's label (e.g. "Stopping…"). */
     private void setWorkingRowText(String t) {
         for (int i = 0; i < items.size(); i++) {
-            if (items.get(i).kind == ChatItem.WORKING
-                    && "running".equals(items.get(i).workState)) {
+            if (items.get(i).kind == ChatItem.WORKING) {
                 items.get(i).text = t;
                 adapter.notifyItemChanged(i);
                 return;
@@ -2633,7 +2565,7 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
     /** Adds (or moves to the end) the in-list live Working row. */
     private void addWorkingRow() {
         for (int i = 0; i < items.size(); i++) {
-            if (items.get(i).kind == ChatItem.WORKING && "running".equals(items.get(i).workState)) {
+            if (items.get(i).kind == ChatItem.WORKING) {
                 ChatItem w = items.remove(i);
                 adapter.notifyItemRemoved(i);
                 items.add(w);

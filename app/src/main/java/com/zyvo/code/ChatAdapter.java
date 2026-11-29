@@ -498,42 +498,13 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
             h.stopShimmer();
             return;
         }
-        boolean running = item.workState.isEmpty() || "running".equals(item.workState);
-        h.itemView.setOnClickListener(running ? null : v -> {
-            v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
-            item.expanded = !item.expanded;
-            int i = items.indexOf(item);
-            if (i >= 0) notifyItemChanged(i);
-        });
-        h.itemView.setClickable(!running);
-        if (!running) {
-            // ZCode workStatus row: "Worked for 14s >" / "Stopped >" - stays in
-            // place, tappable to show the work summary
-            h.itemView.setVisibility(View.VISIBLE);
-            h.stopTicker();
-            h.stopShimmer();
-            h.spin.setVisibility(View.GONE);
-            h.text.setText("stopped".equals(item.workState)
-                    ? ctx.getString(R.string.work_stopped)
-                    : ctx.getString(R.string.worked_for_fmt, fmtDuration(item.durationMs)));
-            h.text.setTextColor(colorTextSecondary);
-            h.chevron.setVisibility(View.VISIBLE);
-            h.chevron.setRotation(item.expanded ? 180f : 0f);
-            boolean show = item.expanded && !TextUtils.isEmpty(item.workDetail);
-            h.detail.setVisibility(show ? View.VISIBLE : View.GONE);
-            if (show) h.detail.setText(item.workDetail);
-            return;
-        }
         h.itemView.setVisibility(View.VISIBLE);
         animateIn(h.itemView, item);
         h.startMs = item.startMs > 0 ? item.startMs : System.currentTimeMillis();
         h.baseLabel = ctx.getString(R.string.working_bar);
-        h.spin.setVisibility(View.VISIBLE);
         h.spin.setText(ChatAdapter.FRAMES[0]);
         h.text.setText(TextUtils.isEmpty(item.text)
                 ? ctx.getString(R.string.working) : item.text);
-        h.chevron.setVisibility(View.GONE);
-        h.detail.setVisibility(View.GONE);
         h.startTicker();
         h.startShimmer();
     }
@@ -1391,8 +1362,6 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
     static final class WorkingVH extends TickingVH {
         final TextView spin;
         final TextView text;
-        final ImageView chevron;
-        final TextView detail;
         long startMs;
         /** ZCode-style gradient sweep across the "Working" text (4s linear). */
         private android.animation.ValueAnimator shimmer;
@@ -1404,8 +1373,6 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
             super(v);
             spin = v.findViewById(R.id.working_spin);
             text = v.findViewById(R.id.working_text);
-            chevron = v.findViewById(R.id.work_chevron);
-            detail = v.findViewById(R.id.work_detail);
         }
 
         String baseLabel = "Working";
