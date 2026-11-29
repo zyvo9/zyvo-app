@@ -40,6 +40,13 @@ public final class ChatItem {
     /** What a write/edit tool wrote (the file content) — shown in the expand box. */
     public String content = "";
     public String status = "";
+    /** ZCode workStatus: "running" while the task runs, then "done" /
+     *  "stopped" - the row stays in place as the collapsible "Worked for Xs". */
+    public String workState = "";
+    /** Per-work counters for the collapsed status detail line. */
+    public int toolCount = 0;
+    public int fileCount = 0;
+    public String workDetail = "";
     /** When this tool entered the running state - stale spinners (missed
      *  completion event) are auto-completed after TOOL_STALE_MS. */
     public long runningSince = 0;
@@ -127,8 +134,9 @@ public final class ChatItem {
     public static ChatItem working() {
         ChatItem i = new ChatItem();
         i.kind = WORKING;
-        i.key = "working";
+        i.key = "working-" + System.nanoTime();
         i.label = "Working";
+        i.workState = "running";
         i.timeMs = System.currentTimeMillis();
         return i;
     }
