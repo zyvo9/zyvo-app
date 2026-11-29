@@ -39,15 +39,7 @@
             android:textColor="@color/text_secondary"
             android:textSize="13sp" />
 
-        <ImageView
-            android:id="@+id/thought_chevron"
-            android:layout_width="12dp"
-            android:layout_height="12dp"
-            android:layout_marginStart="4dp"
-            android:contentDescription="@null"
-            android:src="@drawable/ic_lc_chevron_down"
-            android:tint="@color/text_secondary"
-            android:visibility="gone" />
+<!-- chevron removed (user: no arrows anywhere) -->
     </LinearLayout>
 
     <TextView

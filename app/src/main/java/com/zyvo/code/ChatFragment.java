@@ -2778,6 +2778,9 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
                 ChatItem removed = items.remove(i);
                 byKey.remove(removed.key);
                 adapter.notifyItemRemoved(i);
+                // compensate the removed row: pinned readers must not see the
+                // transcript slide down when the Working row disappears
+                if (pinnedToBottom) scrollToBottom();
                 return;
             }
         }

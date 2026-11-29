@@ -518,7 +518,6 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
                     : ctx.getString(R.string.thinking));
             h.spinner.setVisibility(View.VISIBLE);
             h.spinner.setAlpha(1f);
-            h.chevron.setVisibility(View.GONE);
             h.startTicker();
             h.startShimmer();
         } else {
@@ -530,8 +529,6 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
             h.title.setText(d.isEmpty()
                     ? ctx.getString(R.string.thought)
                     : ctx.getString(R.string.thought_for, d));
-            h.chevron.setVisibility(View.VISIBLE);
-            h.chevron.setRotation(item.expanded ? 180f : 0f);
         }
 
         boolean hasBody = !TextUtils.isEmpty(item.text);
@@ -730,13 +727,6 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
         h.name.setVisibility(showCmd && open ? View.GONE : View.VISIBLE);
         boolean wasHidden = h.body.getVisibility() != View.VISIBLE;
         h.body.setVisibility(open && hasBody ? View.VISIBLE : View.GONE);
-        h.chevron.setVisibility(hasBody ? View.VISIBLE : View.GONE);
-        if (reduceMotion) {
-            h.chevron.setRotation(open ? 180f : 0f);
-        } else {
-            h.chevron.animate().rotation(open ? 180f : 0f).setDuration(150)
-                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-        }
 
         if (open && hasBody) {
             h.codeEdge.setVisibility(greenEdge ? View.VISIBLE : View.GONE);
@@ -1492,7 +1482,6 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
         final ImageView spinner;
         final TextView title;
         final TextView body;
-        final ImageView chevron;
         private final int baseColor;
         private android.animation.ValueAnimator shimmer;
         private android.graphics.LinearGradient gradient;
@@ -1505,7 +1494,6 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
             spinner = v.findViewById(R.id.thought_spinner);
             title = v.findViewById(R.id.thought_title);
             body = v.findViewById(R.id.thought_body);
-            chevron = v.findViewById(R.id.thought_chevron);
             baseColor = title.getCurrentTextColor();
         }
 
@@ -1563,7 +1551,6 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
         final TextView label;
         final TextView name;
         final TextView diff;
-        final ImageView chevron;
         final View codeEdge;
         final ImageView codeIcon;
         final TextView codeLang;
@@ -1589,7 +1576,6 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
             label = v.findViewById(R.id.tool_label);
             name = v.findViewById(R.id.tool_name);
             diff = v.findViewById(R.id.diff);
-            chevron = v.findViewById(R.id.chevron);
             codeEdge = v.findViewById(R.id.code_edge);
             codeIcon = v.findViewById(R.id.code_icon);
             codeLang = v.findViewById(R.id.code_lang);
