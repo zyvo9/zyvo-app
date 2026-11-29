@@ -292,8 +292,11 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
     /** session.idle can fire between agent steps — settle only after silence. */
     private long idleAtMs;
     /** The gap between agent steps (the next LLM call starting) regularly runs
-     *  past a second, so the settle window must cover a thinking pause. */
-    private static final long IDLE_SETTLE_MS = 2500L;
+     *  2-8s - a11y loops especially - so the settle window must be LONGER than
+     *  a step gap or the Working timer flickers off/on between steps and the
+     *  list jumps (user report). A finished turn turns off ~6s after the last
+     *  signal; file deliverables still end it instantly (deliverable rule). */
+    private static final long IDLE_SETTLE_MS = 6000L;
     private final Runnable idleSettle = new Runnable() {
         @Override
         public void run() {
