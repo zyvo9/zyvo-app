@@ -76,6 +76,8 @@
     <string name="attach_remove">Remove attachment</string>
     <string name="a11y_service_label">Zyvo Phone Control</string>
     <string name="a11y_service_description">Lets the zyvo AI see the screen and tap, type and scroll in other apps when you ask it to.</string>
+    <string name="regenerate_busy">Wait for this turn to finish first</string>
+    <string name="task_list">Task list</string>
 </resources>
 
 

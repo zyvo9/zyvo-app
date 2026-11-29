@@ -1196,9 +1196,17 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
                             ? info.getAsJsonObject("time") : null;
                     lastAssistantDone = time != null && time.has("completed");
                     if (lastAssistantDone) {
-                        // per-message completion fires after every agent step; the
-                        // turn is only over on session.idle (keeps Working visible).
                         finishThoughts();
+                        // user rule: reply done = work done - the Working timer
+                        // turns OFF when the newest reply completes. Same settle
+                        // guard as session.idle (2.5s; self-cancels if newer
+                        // signals arrive, running tools still block it), so
+                        // multi-step turns are never cut short.
+                        if (!stopping && busy && mine(str(info, "sessionID"))) {
+                            idleAtMs = lastSignalMs = System.currentTimeMillis();
+                            ui.removeCallbacks(idleSettle);
+                            ui.postDelayed(idleSettle, IDLE_SETTLE_MS);
+                        }
                     }
                 }
                 String evSid = str(info, "sessionID");
@@ -1446,6 +1454,12 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
             if (!out.isEmpty() || "completed".equals(item.status)) item.output = out;
 
             lastWasTool = true;
+            if (!"running".equals(item.status) && !"pending".equals(item.status)
+                    && busy && !stopping) {
+                idleAtMs = lastSignalMs = System.currentTimeMillis();
+                ui.removeCallbacks(idleSettle);
+                ui.postDelayed(idleSettle, IDLE_SETTLE_MS);
+            }
             rebind(item);
         } else if ("reasoning".equals(ptype)) {
             String text = str(part, "text");
