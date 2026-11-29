@@ -2621,7 +2621,8 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
     /** Sets the in-list Working row's label (e.g. "Stopping…"). */
     private void setWorkingRowText(String t) {
         for (int i = 0; i < items.size(); i++) {
-            if (items.get(i).kind == ChatItem.WORKING) {
+            if (items.get(i).kind == ChatItem.WORKING
+                    && "running".equals(items.get(i).workState)) {
                 items.get(i).text = t;
                 adapter.notifyItemChanged(i);
                 return;
