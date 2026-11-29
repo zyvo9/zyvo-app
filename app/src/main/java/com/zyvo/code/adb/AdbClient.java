@@ -51,6 +51,11 @@ public class AdbClient {
     /** 是否使用 TLS（Android 11+ 无线调试必须；走 STLS 升级流程）。 */
     public boolean tls = false;
 
+    /** Scan-phase timeouts (settable per attempt; a silent non-adb listener
+     *  must fail fast instead of eating the full 8s). */
+    public int scanConnectTimeoutMs = 3000;
+    public int scanReadTimeoutMs = 8000;
+
     /** TLS 客户端证书：私钥（PKCS#8 PEM）+ 官方格式证书（PEM）。 */
     private PrivateKey clientKey;
     private String clientCertPem;
@@ -77,10 +82,10 @@ public class AdbClient {
             byte[] cnxnPayload = ("host::features=shell_v2,cmd,stat_v2,ls_v2,fixed_push_mkdir,apex,abb,"
                     + "fixed_push_symlink_timestamp,abb_exec,split_bulk,ls_v2,apex").getBytes(StandardCharsets.UTF_8);
             socket = new Socket();
-            socket.connect(new InetSocketAddress(host, port), 3000);
-            // handshake reads get an 8s guard: a non-adb listener that accepts
-            // the TCP connect and stays silent must fail fast, not eat 30s
-            socket.setSoTimeout(8000);
+            socket.connect(new InetSocketAddress(host, port), scanConnectTimeoutMs);
+            // handshake reads get the scan guard: a non-adb listener that
+            // accepts the TCP connect and stays silent must fail fast
+            socket.setSoTimeout(scanReadTimeoutMs);
             if (tls) {
                 // 1) 明文 CNXN 触发 STLS
                 in = new DataInputStream(socket.getInputStream());

@@ -160,6 +160,38 @@ public class AdbShellController {
             AdbClient c = tryConnectPort(mdns, key, certPem);
             if (c != null) return connected(ctx, c, mdns, "mdns");
         }
+        // LAST RESORT: the cache is stale and mDNS was blocked - sweep the
+        // /proc LISTEN ports IN PARALLEL with fast timeouts (a silent non-adb
+        // listener costs 1.5s TOTAL, not 8s each in a sequential chain that
+        // used to run minutes). adbd's wireless port lives in the ephemeral
+        // range, so low system/service ports are skipped outright.
+        java.util.List<Integer> sweep = new ArrayList<>();
+        for (int p : procListenPorts()) {
+            if (p >= 20000 && p != 4096 && p != 4777 && p != cached && p != mdns) sweep.add(p);
+        }
+        if (!sweep.isEmpty()) {
+            final java.util.concurrent.atomic.AtomicReference<int[]> hitPort =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            final java.util.concurrent.atomic.AtomicReference<AdbClient> hitClient =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            final java.util.concurrent.CountDownLatch hit = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(
+                    Math.min(12, Math.max(2, sweep.size())));
+            for (final int p : sweep) {
+                pool.execute(() -> {
+                    if (hitClient.get() != null) return;
+                    AdbClient c = tryConnectPort(p, key, certPem, 800, 1500);
+                    if (c != null && hitClient.compareAndSet(null, c)) {
+                        hitPort.set(new int[]{p});
+                        hit.countDown();
+                    }
+                });
+            }
+            hit.await(6, TimeUnit.SECONDS);
+            pool.shutdownNow();
+            int[] hp = hitPort.get();
+            if (hp != null) return connected(ctx, hitClient.get(), hp[0], "sweep");
+        }
         lastFailMs = System.currentTimeMillis();
         writeDiag(ctx, "no connect - cached=" + cached + " mdns=" + mdns);
         return null;
@@ -178,9 +210,18 @@ public class AdbShellController {
 
     /** 双栈连接尝试：先 IPv4 后 IPv6，连接+认证成功才返回客户端。 */
     private static AdbClient tryConnectPort(int port, PrivateKey key, String certPem) {
+        return tryConnectPort(port, key, certPem, 3000, 8000);
+    }
+
+    /** Timeouts are caller-chosen: the scan phase fails fast on silent
+     *  non-adb listeners, the known-port phase can wait longer. */
+    private static AdbClient tryConnectPort(int port, PrivateKey key, String certPem,
+                                            int connectMs, int readMs) {
         for (String host : new String[]{"127.0.0.1", "::1"}) {
             AdbClient c = new AdbClient();
             c.tls = false;
+            c.scanConnectTimeoutMs = connectMs;
+            c.scanReadTimeoutMs = readMs;
             c.setClientCert(key, certPem);
             try {
                 if (c.connect(host, port, key)) { authRejected = false; return c; }
