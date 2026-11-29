@@ -300,6 +300,10 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
         if (holder instanceof ToolVH) {
             ((ToolVH) holder).stopTicker();
         }
+        if (holder instanceof WorkingVH) {
+            ((WorkingVH) holder).stopTicker();
+            ((WorkingVH) holder).stopShimmer();
+        }
         super.onViewRecycled(holder);
     }
 
@@ -491,6 +495,7 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
             // generic Working row would fight it (two spinners stacked)
             h.itemView.setVisibility(View.GONE);
             h.stopTicker();
+            h.stopShimmer();
             return;
         }
         h.itemView.setVisibility(View.VISIBLE);
@@ -501,6 +506,7 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
         h.text.setText(TextUtils.isEmpty(item.text)
                 ? ctx.getString(R.string.working) : item.text);
         h.startTicker();
+        h.startShimmer();
     }
 
     private void bindThought(ThoughtVH h, ChatItem item, int position) {
@@ -1357,6 +1363,11 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
         final TextView spin;
         final TextView text;
         long startMs;
+        /** ZCode-style gradient sweep across the "Working" text (4s linear). */
+        private android.animation.ValueAnimator shimmer;
+        private android.graphics.LinearGradient gradient;
+        private final android.graphics.Matrix matrix = new android.graphics.Matrix();
+        private int shimmerBase = 0;
 
         WorkingVH(@NonNull View v) {
             super(v);
@@ -1365,6 +1376,44 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
         }
 
         String baseLabel = "Working";
+
+        void startShimmer() {
+            if (shimmer != null) return;
+            float d = text.getResources().getDisplayMetrics().density;
+            final int w = (int) (150 * d);
+            final int base = text.getCurrentTextColor();
+            if (shimmerBase == 0) shimmerBase = base;
+            if (gradient == null) {
+                gradient = new android.graphics.LinearGradient(0f, 0f, w, 0f,
+                        new int[]{(base & 0x00FFFFFF) | 0x5A000000, base,
+                                (base & 0x00FFFFFF) | 0x5A000000},
+                        new float[]{0f, 0.5f, 1f},
+                        android.graphics.Shader.TileMode.CLAMP);
+            }
+            text.getPaint().setShader(gradient);
+            shimmer = android.animation.ValueAnimator.ofFloat(-w, w * 1.4f);
+            shimmer.setDuration(4000);
+            shimmer.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            shimmer.setInterpolator(new android.view.animation.LinearInterpolator());
+            shimmer.addUpdateListener(a -> {
+                matrix.setTranslate((float) a.getAnimatedValue(), 0f);
+                gradient.setLocalMatrix(matrix);
+                text.invalidate();
+            });
+            shimmer.start();
+        }
+
+        void stopShimmer() {
+            if (shimmer != null) {
+                shimmer.cancel();
+                shimmer = null;
+            }
+            if (text.getPaint().getShader() != null) {
+                text.getPaint().setShader(null);
+                if (shimmerBase != 0) text.setTextColor(shimmerBase);
+                text.invalidate();
+            }
+        }
 
         @Override
         void onFrame(String frame) {
@@ -1448,6 +1497,7 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
         private android.animation.ValueAnimator shimmer;
         private android.graphics.LinearGradient gradient;
         private final android.graphics.Matrix matrix = new android.graphics.Matrix();
+        private int shimmerBase = 0;
 
         ThoughtVH(@NonNull View v) {
             super(v);
