@@ -122,16 +122,6 @@ public final class ChatItem {
         return i;
     }
 
-    public static ChatItem code(String content, String lang) {
-        ChatItem i = new ChatItem();
-        i.kind = CODE;
-        i.key = "code-" + System.nanoTime();
-        i.text = content == null ? "" : content;
-        i.lang = lang == null ? "" : lang;
-        i.timeMs = System.currentTimeMillis();
-        return i;
-    }
-
     public static ChatItem thought(String key) {
         ChatItem i = new ChatItem();
         i.kind = THOUGHT;

@@ -206,7 +206,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
         public void run() {
             revealScheduled = false;
             boolean active = false;
-            ChatItem finished = null;
             java.util.Iterator<ChatItem> pending = revealPending.iterator();
             while (pending.hasNext()) {
                 ChatItem it = pending.next();
@@ -253,18 +252,12 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
                     pending.remove();
                     // finished: one full bind for markdown, copy button, duration
                     adapter.notifyItemChanged(i);
-                    // part already completed: markdown + code-card split land in
-                    // the SAME frame - one end transition, not a re-render later
-                    if (!it.streaming && it.key.equals(turnAssistantKey)) {
-                        finished = it;
-                    }
                 } else {
                     // payload bind: only the TextView moves, no re-measure of the row
                     adapter.notifyItemChanged(i, ChatAdapter.PAYLOAD_STREAM);
                 }
                 active = true;
             }
-            if (finished != null) splitAssistantCode(finished);
             if (active) {
                 scrollIfPinnedThrottled();
                 startReveal();
@@ -1354,10 +1347,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
             // here bypasses the reveal and pops the whole text in at once
             if (!(item.fullText != null && item.fullText.length() > item.shown)) {
                 rebind(item);
-                // ONE end transition: full markdown + code-card split land in
-                // the same frame - the old flow re-rendered everything again at
-                // turn end (markdown first, split second), a visible double pass
-                if (partEnded) splitAssistantCode(item);
             }
 
         } else if ("tool".equals(ptype)) {
@@ -1773,7 +1762,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
         lastWasTool = false;
         notifyTaskDoneIfQuiet();
         setBusy(false);
-        splitAssistantCode(byKey.get(turnAssistantKey));
         turnAssistantKey = null;
         sendQueuedIfAny();
     }
@@ -2545,7 +2533,7 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
                         item.fullText = text;
                         item.shown = text.length();
                         item.durationMs = msgDuration(info);
-                        out.addAll(splitCodeSegments(item));
+                        out.add(item);
                     }
                 } else if ("tool".equals(ptype)) {
                     JsonObject state = part.has("state") && part.get("state").isJsonObject()
@@ -2795,68 +2783,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
             }
         }
         scrollIfPinned();
-    }
-
-    /** Splits a finished assistant reply into text segments + ChatGPT-style
-     *  CODE cards (one per fenced block). No-op when there is no fence. */
-    private void splitAssistantCode(ChatItem item) {
-        if (item == null || item.kind != ChatItem.ASSISTANT || TextUtils.isEmpty(item.text)) return;
-        java.util.List<ChatItem> repl = splitCodeSegments(item);
-        if (repl.size() <= 1) return;
-        int idx = items.indexOf(item);
-        if (idx < 0) return;
-        byKey.remove(item.key);
-        items.remove(idx);
-        items.addAll(idx, repl);
-        adapter.notifyItemRangeRemoved(idx, 1);
-        adapter.notifyItemRangeInserted(idx, repl.size());
-        turnAssistantKey = null;
-    }
-
-    private java.util.List<ChatItem> splitCodeSegments(ChatItem item) {
-        java.util.List<ChatItem> out = new ArrayList<>();
-        if (item == null || TextUtils.isEmpty(item.text)) return out;
-        java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("```([A-Za-z0-9_+#.-]*)\\s*\\n(.*?)```", java.util.regex.Pattern.DOTALL)
-                .matcher(item.text);
-        int last = 0;
-        int ti = 0;
-        while (m.find()) {
-            if (m.start() > last) {
-                String t = item.text.substring(last, m.start());
-                if (!t.trim().isEmpty()) out.add(textSeg(item, t, ti++));
-            }
-            String body = m.group(2);
-            if (body.endsWith("\n")) body = body.substring(0, body.length() - 1);
-            if (!body.trim().isEmpty()) out.add(ChatItem.code(body, m.group(1)));
-            last = m.end();
-        }
-        if (last < item.text.length()) {
-            String t = item.text.substring(last);
-            if (!t.trim().isEmpty()) out.add(textSeg(item, t, ti++));
-        }
-        if (out.isEmpty()) out.add(item);
-        // only the LAST text piece carries the copy/regen footer + duration
-        int lastText = -1;
-        for (int i = 0; i < out.size(); i++) {
-            if (out.get(i).kind == ChatItem.ASSISTANT) lastText = i;
-        }
-        for (int i = 0; i < out.size(); i++) {
-            ChatItem c = out.get(i);
-            if (c.kind == ChatItem.ASSISTANT && i != lastText) c.noFooter = true;
-        }
-        return out;
-    }
-
-    private ChatItem textSeg(ChatItem src, String text, int n) {
-        ChatItem a = ChatItem.assistant(src.key + "-t" + n);
-        a.text = text;
-        a.fullText = text;
-        a.shown = text.length();
-        a.timeMs = src.timeMs;
-        a.durationMs = src.durationMs;
-        a.animated = true;
-        return a;
     }
 
     /** Drops the "Working." row once a real part (thinking, tool, text) arrives. */

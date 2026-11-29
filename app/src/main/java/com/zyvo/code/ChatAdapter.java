@@ -55,7 +55,6 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
     private static final int V_TODO = 6;
     private static final int V_NOTICE = 7;
     private static final int V_ERROR = 8;
-    private static final int V_CODE = 9;
 
     static final String[] FRAMES = {"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"};
 
@@ -171,8 +170,6 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
                 return V_NOTICE;
             case ChatItem.ERROR:
                 return V_ERROR;
-            case ChatItem.CODE:
-                return V_CODE;
             default:
                 return V_ASSISTANT;
         }
@@ -202,9 +199,6 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
         }
         if (viewType == V_ERROR) {
             return new ErrorVH(inf.inflate(R.layout.item_error, parent, false));
-        }
-        if (viewType == V_CODE) {
-            return new CodeVH(inf.inflate(R.layout.item_code, parent, false));
         }
         return new MessageVH(inf.inflate(R.layout.item_message_assistant, parent, false));
     }
@@ -294,8 +288,6 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
             bindNotice((NoticeVH) holder, item);
         } else if (holder instanceof ErrorVH) {
             bindError((ErrorVH) holder, item);
-        } else if (holder instanceof CodeVH) {
-            bindCode((CodeVH) holder, item);
         }
     }
 
@@ -1443,68 +1435,6 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
         h.text.setText(item.text == null ? "" : item.text);
     }
 
-    /** ChatGPT-style code card: lang label + copy + expand + syntax body. */
-    private void bindCode(CodeVH h, ChatItem item) {
-        animateIn(h.itemView, item);
-        final String lang = item.lang.isEmpty() ? "code" : item.lang;
-        h.lang.setText(lang.toUpperCase(java.util.Locale.US));
-        // Long code scrolls inside a capped card - the row never grows to a full screen.
-        // Highlighting a big block is expensive, so the styled result is cached
-        // on the row: scrolling only re-sets it, it does not re-tokenize.
-        CharSequence styled;
-        if (item.codeCache != null && item.text.equals(item.codeSrc)) {
-            styled = item.codeCache;
-        } else {
-            styled = capSpans(syntaxBlock(item.text), 200);
-            item.codeSrc = item.text;
-            item.codeCache = styled;
-        }
-        h.body.setText(styled);
-        h.body.setVisibility(View.VISIBLE);
-        h.body.setMaxLines(Integer.MAX_VALUE);
-        h.body.setEllipsize(null);
-        h.scroll.scrollTo(0, 0);
-        h.copy.setOnClickListener(v -> {
-            v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
-            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) {
-                cm.setPrimaryClip(ClipData.newPlainText("code", item.text));
-                UiUtil.toast(ctx, ctx.getString(R.string.copied));
-            }
-        });
-        // the expand button is gone: long-press opens the full viewer instead
-        h.body.setOnLongClickListener(v -> {
-            v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
-            showCodeDialog(lang, item.text);
-            return true;
-        });
-    }
-
-    /** Full-screen viewer for a long code block (copy available there too). */
-    private void showCodeDialog(String lang, String code) {
-        android.widget.ScrollView scroll = new android.widget.ScrollView(ctx);
-        TextView tv = new TextView(ctx);
-        tv.setTypeface(Typeface.MONOSPACE);
-        tv.setTextSize(12);
-        tv.setTextColor(ContextCompat.getColor(ctx, R.color.text_primary));
-        tv.setPadding(dp(12), dp(12), dp(12), dp(12));
-        tv.setTextIsSelectable(true);
-        tv.setText(syntaxBlock(code));
-        scroll.addView(tv);
-        new androidx.appcompat.app.AlertDialog.Builder(ctx)
-                .setTitle(lang)
-                .setView(scroll)
-                .setPositiveButton(android.R.string.ok, null)
-                .setNeutralButton(R.string.copy, (d, w) -> {
-                    ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-                    if (cm != null) {
-                        cm.setPrimaryClip(ClipData.newPlainText("code", code));
-                        UiUtil.toast(ctx, ctx.getString(R.string.copied));
-                    }
-                })
-                .show();
-    }
-
     /** Colored code body (plain syntax span, no markdown). */
     private CharSequence syntaxBlock(String code) {
         android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(code == null ? "" : code);
@@ -1586,22 +1516,6 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
             double t = (System.currentTimeMillis() % 1400) / 1400.0;
             float pulse = (float) (0.55 + 0.45 * (0.5 - 0.5 * Math.cos(2 * Math.PI * t)));
             spinner.setAlpha(pulse);
-        }
-    }
-
-    static final class CodeVH extends RecyclerView.ViewHolder {
-        final TextView lang;
-        final ImageView copy;
-        final TextView body;
-        final MaxHeightScrollView scroll;
-
-        CodeVH(@NonNull View v) {
-            super(v);
-            lang = v.findViewById(R.id.code_lang);
-            copy = v.findViewById(R.id.code_copy);
-            body = v.findViewById(R.id.code_body);
-            scroll = v.findViewById(R.id.code_scroll);
-            if (scroll != null) scroll.setMaxFraction(0.36f);
         }
     }
 
