@@ -25,16 +25,32 @@ public class AdbPairActivity extends Activity {
         super.onCreate(savedInstanceState);
         WdbContext.init(getApplicationContext());
 
-        // already paired: no pairing mode, no settings jump - just silently
-        // make sure the shell link is up
+        // already paired: try the shell link quietly - but when it fails
+        // (wireless debugging off / port rotated) OPEN the wireless debugging
+        // screen for the user instead of leaving them stuck on a toast
         if (PairState.isPaired(this)) {
             new Thread(() -> {
                 AdbShellController.resetCooldown();
                 final boolean up = AdbShellController.ensureConnected();
                 runOnUiThread(() -> {
-                    com.zyvo.code.UiUtil.toast(this, up
-                            ? "ADB connected ✓ — the AI shell can control the phone"
-                            : "Wireless debugging OFF — turn it on, then tap ADB Connect again");
+                    if (up) {
+                        com.zyvo.code.UiUtil.toast(this,
+                                "ADB connected ✓ — the AI shell can control the phone");
+                        finish();
+                        return;
+                    }
+                    com.zyvo.code.UiUtil.toast(this,
+                            "Wireless debugging ON koro — screen khulte dichchi");
+                    try {
+                        startActivity(new Intent(
+                                "com.android.settings.WIRELESS_DEBUGGING_SETTINGS"));
+                    } catch (Throwable t) {
+                        try {
+                            startActivity(new Intent(android.provider.Settings
+                                    .ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
+                        } catch (Throwable ignored) {
+                        }
+                    }
                     finish();
                 });
             }).start();
