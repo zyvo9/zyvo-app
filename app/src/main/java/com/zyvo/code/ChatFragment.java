@@ -1402,6 +1402,15 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
             } else {
                 item.runningSince = 0;
             }
+            // user rule: the Working row is THAT work's timer - the moment the
+            // deliverable (a created/edited file) completes, it ends with the
+            // work. A later part (summary text, next file) re-arms it.
+            if ("completed".equals(item.status) && !item.hidden
+                    && isDeliverable(item.toolName) && busy && !stopping) {
+                markTurnDuration();
+                removeWorking();
+                setBusy(false);
+            }
             // The first event often arrives before the input JSON is parsed, so the
             // path is only known a beat later - hide bookkeeping rows then.
             if (isBookkeeping(toolName, cmd)) item.hidden = true;
@@ -1939,6 +1948,12 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
      *  event was missed (SSE drop) or the engine wedged - auto-complete it
      *  and stop trusting it, so turn-end paths can never stay blocked. */
     private static final long TOOL_STALE_MS = 600_000L;
+
+    /** The deliverable tools: a created/edited file = the work itself. */
+    private static boolean isDeliverable(String toolName) {
+        String n = toolName == null ? "" : toolName.toLowerCase(Locale.ROOT);
+        return n.contains("write") || n.contains("edit") || n.contains("patch");
+    }
 
     /** A tool is mid-run, so silence is expected — do not treat it as a stall. */
     private boolean hasRunningTool() {
