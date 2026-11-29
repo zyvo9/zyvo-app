@@ -130,9 +130,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
     private View workingBar;
     private View workingSpinner;
     private TextView workingBarText;
-    private View queuedBar;
-    private TextView queuedText;
-    private String queuedMessage;
     /** Context size of the newest assistant message (input + cache read + output). */
     private long ctxTokens;
     private final Runnable workingTick = new Runnable() {
@@ -418,10 +415,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
         modelChip = null;
         composerModel = v.findViewById(R.id.composer_model);
         attachRow = v.findViewById(R.id.attach_row);
-        queuedBar = v.findViewById(R.id.queued_bar);
-        queuedText = v.findViewById(R.id.queued_text);
-        View queuedCancel = v.findViewById(R.id.queued_cancel);
-        if (queuedCancel != null) queuedCancel.setOnClickListener(x -> clearQueue());
 
         View.OnClickListener pickModel = this::showModelPicker;
         if (modelChip != null) modelChip.setOnClickListener(pickModel);
@@ -552,7 +545,10 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
             if (busy) {
                 String typed = input.getText().toString().trim();
                 if (!TextUtils.isEmpty(typed)) {
-                    queueMessage(typed);
+                    // the engine steers mid-run prompts into the running turn
+                    // (delivery defaults to "steer"): the AI answers the side
+                    // question at the next tool boundary and keeps working
+                    sendMessage();
                 } else {
                     stopTurn();
                 }
@@ -1720,7 +1716,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
         notifyTaskDoneIfQuiet();
         setBusy(false);
         turnAssistantKey = null;
-        sendQueuedIfAny();
     }
 
     /**
@@ -1793,35 +1788,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
         input.setText(prompt);
         input.setSelection(prompt.length());
         sendMessage();
-    }
-
-    /** Busy + typed text = queue it; busy + empty input = the stop button. */
-    private void queueMessage(String text) {
-        queuedMessage = text;
-        input.setText("");
-        if (queuedBar != null && queuedText != null) {
-            String line = text.replace('\n', ' ').trim();
-            if (line.length() > 60) line = line.substring(0, 60) + "…";
-            queuedText.setText(getString(R.string.queued_fmt, line));
-            queuedBar.setVisibility(View.VISIBLE);
-        }
-        updateSendIcon();
-    }
-
-    private void clearQueue() {
-        queuedMessage = null;
-        if (queuedBar != null) queuedBar.setVisibility(View.GONE);
-        updateSendIcon();
-    }
-
-    /** A queued message goes out by itself once the running turn is done. */
-    private void sendQueuedIfAny() {
-        if (queuedMessage == null) return;
-        final String text = queuedMessage;
-        clearQueue();
-        input.setText(text);
-        input.setSelection(text.length());
-        ui.postDelayed(this::sendMessage, 250);
     }
 
     private void updateSendIcon() {
@@ -2233,7 +2199,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
     public     void newSession() {
         workingStartMs = 0;
         ctxTokens = 0;
-        clearQueue();
         sessionId = null;
         prefs.setLastSessionId("");
         sseLoaded = false;
@@ -2257,7 +2222,6 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
         if (TextUtils.isEmpty(id)) return;
         workingStartMs = 0;
         ctxTokens = 0;
-        clearQueue();
         sessionId = id;
         prefs.setLastSessionId(id);
         sseLoaded = false;

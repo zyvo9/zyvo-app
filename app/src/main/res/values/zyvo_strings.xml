@@ -39,7 +39,6 @@
     <string name="working">Working…</string>
     <string name="working_bar">Working</string>
     <string name="tasks_title">Tasks</string>
-    <string name="queued_cancel_desc">Cancel queued message</string>
     <string name="stopping">Stopping…</string>
     <string name="retry_nothing">Nothing to retry yet</string>
     <string name="notice_quota_title">Free quota reached</string>
@@ -52,7 +51,6 @@
     <string name="notice_retry_title">Free limit reached Â· attempt %1$d</string>
     <string name="notice_retry_title_plain">Free limit reached</string>
     <string name="notice_retry_body">Nothing is lost — the engine keeps retrying every 2s on its own. Tap Retry to send again now, or switch the model from the name below the chat. A fresh IP (mobile data / airplane mode) reopens the free window.</string>
-    <string name="queued_fmt">Queued Â· %1$s</string>
     <string name="thinking">Thinking</string>
     <string name="thinking_of">Thinking · %1$s</string>
     <string name="thought">Thought</string>
