@@ -273,7 +273,19 @@ public final class EngineService extends Service implements EngineManager.Listen
                 if (r != null && r.ok) {
                     PairState.markPaired(this);
                     ZyvoNotif.setAdbStatus(this, "Paired ✓ — connecting…", true);
-                    boolean up = AdbShellController.ensureConnected();
+                    // adbd loads the newly-paired key asynchronously - an instant
+                    // connect is often rejected. Retry with backoff (Shizuku does
+                    // the same); attempt 3+ re-discovers in case the port moved.
+                    boolean up = false;
+                    for (int i = 0; i < 5; i++) {
+                        AdbShellController.resetCooldown();
+                        if (i == 2) AdbShellController.markPaired();
+                        up = AdbShellController.ensureConnected();
+                        if (up) break;
+                        ZyvoNotif.setAdbStatus(this, "Paired ✓ — connecting… ("
+                                + (i + 2) + "/5)", true);
+                        try { Thread.sleep(1800); } catch (InterruptedException ignored) {}
+                    }
                     stopDiscovery();
                     // paired = auto-convert back to the default notification
                     ZyvoNotif.setAdbStatus(this, null, false);

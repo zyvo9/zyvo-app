@@ -29,6 +29,7 @@ public class AdbPairActivity extends Activity {
         // make sure the shell link is up
         if (PairState.isPaired(this)) {
             new Thread(() -> {
+                AdbShellController.resetCooldown();
                 final boolean up = AdbShellController.ensureConnected();
                 runOnUiThread(() -> {
                     com.zyvo.code.UiUtil.toast(this, up

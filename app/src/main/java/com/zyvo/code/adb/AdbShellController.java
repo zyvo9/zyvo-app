@@ -263,6 +263,12 @@ public class AdbShellController {
         } catch (Throwable ignored) {}
     }
 
+    /** Clears the connect-failure cooldown so a retry actually retries
+     *  (otherwise an 8s window silently refuses every attempt). */
+    public static void resetCooldown() {
+        lastFailMs = 0;
+    }
+
     /** Called by EngineService's continuous mDNS connect discovery: the port
      *  lands in the cache BEFORE pairing finishes, so getClient()'s fast path
      *  is a single handshake instead of a 30s sequential scan. */
