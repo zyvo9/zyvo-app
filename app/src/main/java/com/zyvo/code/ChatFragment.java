@@ -288,12 +288,10 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
     private final java.util.HashMap<String, StringBuilder> pendingDeltas = new java.util.HashMap<>();
     /** session.idle can fire between agent steps — settle only after silence. */
     private long idleAtMs;
-    /** The gap between agent steps (the next LLM call starting) regularly runs
-     *  2-8s - a11y loops especially - so the settle window must be LONGER than
-     *  a step gap or the Working timer flickers off/on between steps and the
-     *  list jumps (user report). A finished turn turns off ~6s after the last
-     *  signal; file deliverables still end it instantly (deliverable rule). */
-    private static final long IDLE_SETTLE_MS = 6000L;
+    /** Settle window: the Working row turns off ~2.6s after the last signal
+     *  of a finished turn (user rule: snappy off). File deliverables still end
+     *  it instantly; the next step re-arms it if one was a pause. */
+    private static final long IDLE_SETTLE_MS = 2600L;
     private final Runnable idleSettle = new Runnable() {
         @Override
         public void run() {
