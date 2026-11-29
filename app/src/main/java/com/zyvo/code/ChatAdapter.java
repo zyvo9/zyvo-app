@@ -142,14 +142,15 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
         return parsed;
     }
 
-    /** Small entrance for a row the first time it appears; never on re-bind. */
+    /** Small entrance for a row the first time it appears; never on re-bind.
+     *  Tuned Grok-tight: short distance, quick settle. */
     private void animateIn(View v, ChatItem item) {
         if (item == null || item.animated) return;
         item.animated = true;
         if (reduceMotion) return;
         v.setAlpha(0f);
-        v.setTranslationY(20f * density);
-        v.animate().alpha(1f).translationY(0f).setDuration(240)
+        v.setTranslationY(10f * density);
+        v.animate().alpha(1f).translationY(0f).setDuration(180)
                 .setInterpolator(EASE_OUT).start();
     }
 
@@ -234,10 +235,20 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
         boolean revealing = item.fullText != null && item.fullText.length() > item.shown;
         if (!revealing) {
             // stream finished - one full bind so markdown, copy and duration land
+            item.streamMdCache = null;
             bindMessage(h, item);
             return;
         }
-        h.text.setText(withCaret(plainMarkdown(item.text)));
+        // Grok-style LIVE markdown: the row shows real markdown AS IT GROWS
+        // (rebuilt at most every 120ms, cached between ticks), so the finished
+        // full render is no longer a visible re-layout swap - text keeps its
+        // shape from first token to last.
+        long now = System.currentTimeMillis();
+        if (item.streamMdCache == null || now - item.streamMdAt >= 120) {
+            item.streamMdCache = markwon.toMarkdown(item.text);
+            item.streamMdAt = now;
+        }
+        h.text.setText(android.text.TextUtils.concat(item.streamMdCache, withCaret("")));
         if (h.time.getText().length() > 0) h.time.setText("");
         if (h.actions.getVisibility() == View.VISIBLE) h.actions.setVisibility(View.GONE);
     }

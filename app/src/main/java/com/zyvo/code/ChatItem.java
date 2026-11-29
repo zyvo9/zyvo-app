@@ -81,6 +81,10 @@ public final class ChatItem {
     /** Parsed markdown for the assistant/user body. */
     public android.text.Spanned mdCache;
     public String mdSrc;
+    /** LIVE markdown while streaming (rebuilt at most every ~120ms) so the
+     *  finished render is no longer a visible re-layout swap - Grok style. */
+    public android.text.Spanned streamMdCache;
+    public long streamMdAt;
     /** Parsed markdown for a finished thinking row body. */
     public android.text.Spanned mdBodyCache;
     public String mdBodySrc;
