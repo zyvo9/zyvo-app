@@ -155,8 +155,8 @@ public final class SettingsActivity extends Activity {
                     String[] m = Models.FREE[w];
                     prefs.setModel(Prefs.LANE_PROVIDER, m[0]);
                     refresh();
-                    engine.restart();
-                    UiUtil.toast(this, m[1] + " — engine restarting");
+                    // no restart: the model rides on every prompt request
+                    UiUtil.toast(this, m[1] + " selected — next reply uses it");
                     d.dismiss();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
