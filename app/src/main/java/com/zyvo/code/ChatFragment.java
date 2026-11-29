@@ -221,13 +221,24 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
                     continue;
                 }
                 int backlog = it.fullText.length() - it.shown;
-                // steady CLI-like flow: every burst unfolds over ~half a second
-                // instead of popping in at once, and the drain rate accelerates
-                // with the backlog so the reveal never falls behind a fast lane
-                int step = Math.max(2, (int) Math.ceil(backlog / 30.0));
-                // a huge burst (a pasted block, a fast lane) must still unfold as
-                // text, not as one dump: cap the per-tick jump
-                if (step > 120) step = 120;
+                // steady CLI-like flow while the backlog is small: every burst
+                // unfolds over ~half a second instead of popping in at once.
+                // ADAPTIVE catch-up: when the model bursts faster than the
+                // reveal drains (fast lane, pasted block, or a slow translated
+                // device like MuMu) the pacing accelerates 4-15x so the text
+                // never sits seconds behind what the engine already sent.
+                int div = 30;
+                int cap = 120;
+                if (backlog > 2000) {
+                    div = 12;
+                    cap = 480;
+                }
+                if (backlog > 6000) {
+                    div = 4;
+                    cap = 2000;
+                }
+                int step = Math.max(2, (int) Math.ceil(backlog / (double) div));
+                if (step > cap) step = cap;
                 int next = Math.min(it.fullText.length(), it.shown + step);
                 if (backlog > 32) {
                     // big burst - snap to the next space so words never split
