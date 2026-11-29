@@ -687,7 +687,8 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
             row.setOnClickListener(v -> {
                 prefs.setModel(Prefs.LANE_PROVIDER, m[0]);
                 refreshModelChips();
-                engine.restart();
+                // NO engine restart: promptAsync carries the model per request,
+                // so the very next reply already uses the new model
                 if (holder[0] != null) holder[0].dismiss();
                 anchor.post(() -> showVariantPicker(anchor, m[0]));
             });
