@@ -1736,6 +1736,24 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
         addWorkingRow();
     }
 
+    /** Stop pressed: keep the row alive with "Stopping…" until the engine goes idle. */
+    private void stopTurn() {
+        stopping = true;
+        setWorkingRowText(getString(R.string.stopping));
+        flushReveal();
+        final String sid = sessionId;
+        if (sid != null) io.execute(() -> api.abort(sid));
+        // safety net: if the engine never sends session.idle after the abort
+        ui.postDelayed(() -> {
+            if (stopping && busy) {
+                markTurnDuration();
+                stopping = false;
+                removeWorking();
+                setBusy(false);
+            }
+        }, 8000);
+    }
+
     /** Writes the turn duration into the footer of the newest reply. */
     private void markTurnDuration() {
         if (workingStartMs <= 0) return;
@@ -2273,6 +2291,9 @@ public final class ChatFragment extends Fragment implements EngineManager.Listen
                 list.sort((a, b) -> Long.compare(b.updated, a.updated));
                 ui.post(() -> {
                     if (!isAdded() || sessionAdapter == null) return;
+                    // a transient empty response must not blank the drawer -
+                    // keep the last known list until real sessions arrive
+                    if (list.isEmpty() && sessionAdapter.getItemCount() > 0) return;
                     sessionAdapter.setItems(list);
                     sessionAdapter.setCurrent(sessionId);
                 });
