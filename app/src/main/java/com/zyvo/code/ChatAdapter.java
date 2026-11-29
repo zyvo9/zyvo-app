@@ -1124,10 +1124,6 @@ public final class ChatAdapter extends RecyclerView.Adapter<RecyclerView.ViewHol
         return s.substring(idx + 1);
     }
 
-    private static String cap(String s, int maxLines) {
-        return preview(s, maxLines);
-    }
-
     /** File rows keep the full path but the device preamble renders faint gray,
      *  so the real folder/file part pops like in an agent IDE. */
     private CharSequence fadedPrefix(String s) {

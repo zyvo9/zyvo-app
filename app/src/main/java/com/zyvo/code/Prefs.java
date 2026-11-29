@@ -58,6 +58,23 @@ public final class Prefs {
         return baked == null ? "" : baked.trim();
     }
 
+    /** Key the user pasted in Settings ("" = use the baked lane key). */
+    public String userOpencodeKey() {
+        return sp.getString("opencode_key", "");
+    }
+
+    public boolean hasCustomKey() {
+        return !userOpencodeKey().trim().isEmpty();
+    }
+
+    public void setOpencodeKey(String key) {
+        sp.edit().putString("opencode_key", key == null ? "" : key.trim()).apply();
+    }
+
+    public void setModel(String providerId, String modelId) {
+        sp.edit().putString("provider_id", providerId).putString("model_id", modelId).apply();
+    }
+
     public String systemPrompt() {
         String v = sp.getString("system_prompt", null);
         return v == null ? "" : v;
